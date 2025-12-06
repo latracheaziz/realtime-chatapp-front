@@ -15,73 +15,88 @@ import upload from "../../lib/upload";
 import { format } from "timeago.js";
 
 const Chat = () => {
+  // On stocke le chat actuel et ses messages
   const [chat, setChat] = useState({ messages: [] });
+  // Pour ouvrir/fermer le picker emoji
   const [open, setOpen] = useState(false);
+  // Texte du message en cours
   const [text, setText] = useState("");
+  // Image à envoyer
   const [img, setImg] = useState({
     file: null,
     url: "",
   });
 
+  // Infos utilisateur courant
   const { currentUser } = useUserStore();
+  // Infos sur le chat actuel
   const { chatId, user, isCurrentUserBlocked, isReceiverBlocked } =
     useChatStore();
 
+  // Pour faire défiler automatiquement en bas des messages
   const endRef = useRef(null);
 
+  // Quand les messages changent, scroll automatique
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [chat?.messages]);
 
+  // Écoute les changements dans le chat en temps réel
   useEffect(() => {
     if (!chatId) return;
 
     const unSub = onSnapshot(doc(db, "chats", chatId), (res) => {
       if (res.exists()) {
-        setChat(res.data());
+        setChat(res.data()); // met à jour les messages
       } else {
-        setChat({ messages: [] });
+        setChat({ messages: [] }); // chat vide
       }
     });
 
     return () => {
-      unSub();
+      unSub(); // désabonnement quand le composant se détruit
     };
   }, [chatId]);
 
+  // Quand on clique sur un emoji
   const handleEmoji = (e) => {
-    setText((prev) => prev + e.emoji);
-    setOpen(false);
+    setText((prev) => prev + e.emoji); // ajoute emoji au texte
+    setOpen(false); // ferme le picker
   };
 
+  // Quand on choisit une image
   const handleImg = (e) => {
     if (e.target.files[0]) {
       setImg({
         file: e.target.files[0],
-        url: URL.createObjectURL(e.target.files[0]),
+        url: URL.createObjectURL(e.target.files[0]), // aperçu local
       });
     }
   };
 
+  // Envoyer message
   const handleSend = async () => {
-    if (text === "") return;
+    if (text === "") return; // pas de texte => rien
 
     let imgUrl = null;
 
     try {
+      // Upload image si elle existe
       if (img.file) {
         imgUrl = await upload(img.file);
       }
 
+      // Ajouter message dans Firebase
       await updateDoc(doc(db, "chats", chatId), {
         messages: arrayUnion({
           senderId: currentUser.id,
           text,
           createdAt: new Date(),
-          ...(imgUrl && { img: imgUrl }),
+          ...(imgUrl && { img: imgUrl }), // si image, on ajoute
         }),
       });
 
+      // Mettre à jour le dernier message dans "userchats" pour les deux utilisateurs
       const userIDs = [currentUser.id, user.id];
 
       userIDs.forEach(async (id) => {
@@ -96,9 +111,9 @@ const Chat = () => {
           );
 
           if (chatIndex !== -1) {
-            userChatsData.chats[chatIndex].lastMessage = text;
+            userChatsData.chats[chatIndex].lastMessage = text; // dernier message
             userChatsData.chats[chatIndex].isSeen =
-              id === currentUser.id ? true : false;
+              id === currentUser.id ? true : false; // vu ou pas
             userChatsData.chats[chatIndex].updatedAt = Date.now();
 
             await updateDoc(userChatsRef, {
@@ -109,18 +124,19 @@ const Chat = () => {
       });
     } catch (err) {
       console.log(err);
-    } finally{
-    setImg({
-      file: null,
-      url: "",
-    });
-
-    setText("");
+    } finally {
+      // Réinitialiser input texte et image
+      setImg({
+        file: null,
+        url: "",
+      });
+      setText("");
     }
   };
 
   return (
     <div className="chat">
+      {/* En-tête du chat */}
       <div className="top">
         <div className="user">
           <img src={user?.avatar || "./avatar.png"} alt="" />
@@ -135,6 +151,8 @@ const Chat = () => {
           <img src="./info.png" alt="" />
         </div>
       </div>
+
+      {/* Messages */}
       <div className="center">
         {chat?.messages?.map((message, index) => (
           <div
@@ -150,6 +168,7 @@ const Chat = () => {
             </div>
           </div>
         ))}
+        {/* Aperçu de l'image avant envoi */}
         {img.url && (
           <div className="message own">
             <div className="texts">
@@ -157,8 +176,10 @@ const Chat = () => {
             </div>
           </div>
         )}
-        <div ref={endRef}></div>
+        <div ref={endRef}></div> {/* pour scroll automatique */}
       </div>
+
+      {/* Input et boutons */}
       <div className="bottom">
         <div className="icons">
           <label htmlFor="file">
